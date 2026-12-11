@@ -476,7 +476,7 @@ fn a_child_on_another_machine_reports_back_to_its_parent() {
 }
 
 #[test]
-fn only_the_remote_terminal_messaged_can_reply() {
+fn only_the_remote_terminal_messaged_can_reply_and_look() {
     let (rohan, s) = with_rohan();
     let agent = script(&s, "stty -echo; r state=idle; cat");
     let worker = script(
@@ -533,9 +533,19 @@ fn only_the_remote_terminal_messaged_can_reply() {
         let refused = s.connect().call(1, "terminal.send", overlap);
         assert_eq!(refused["error"]["data"]["kind"], "status_mismatch", "{refused}");
         denied(call_back("terminal.send", &other, "from another terminal"));
-        for method in ["terminal.get", "terminal.read", "terminal.wait"] {
-            denied(call_back(method, &remote, ""));
+        // The terminal messaged may also look at its sender's screen; others still may not.
+        for method in ["terminal.get", "terminal.read"] {
+            let looked = call_back(method, &remote, "");
+            assert!(looked.get("result").is_some(), "{method}: {looked}");
+            denied(call_back(method, &other, ""));
         }
+        // It can answer a prompt there with keys too.
+        let keys = |caller: &str| {
+            rohan.connect().call(1, "terminal.keys", json!({"terminal": back, "caller": caller, "keys": ["x"]}))
+        };
+        let pressed = keys(&remote);
+        assert!(pressed.get("result").is_some(), "{pressed}");
+        denied(keys(&other));
         let response = call_back("terminal.send", &remote, "answer");
         touch(&s, "turn-done");
         let sent = sending.join().unwrap();
@@ -565,6 +575,7 @@ fn only_the_remote_terminal_messaged_can_reply() {
     std::fs::remove_dir(&registry).unwrap();
     s.json(&["kill", &local]);
     denied(call_back("terminal.send", &remote, "after exit"));
+    denied(call_back("terminal.read", &remote, "after exit"));
 }
 
 #[test]

@@ -613,8 +613,10 @@ async fn from_machine(core: Arc<Core>, m: Machine, line: Arc<Line>, message: Val
         let st = core.lock();
         let id = st.reg.resolve(crate::addr::local(t, &core.info.id, &core.info.name).ok()?).ok()?;
         let t = st.reg.terminals.get(&id)?;
-        (t.afar.contains(&m.id)
-            || method == "terminal.send"
+        (t.afar.contains(&m.id) && (method == "notes" || CALLS_BACK.contains(&method))
+            // A reply grant covers the sender itself, not its children.
+            || crate::herdr_local::remote_reply::REPLY_CALLS.contains(&method)
+                && params["children"].is_null()
                 && crate::herdr_local::remote_reply::allows(t, &m.id, params["caller"].as_str()))
         .then_some(id)
     });
@@ -625,7 +627,7 @@ async fn from_machine(core: Arc<Core>, m: Machine, line: Arc<Line>, message: Val
         }
         return;
     }
-    let result = match target.filter(|_| CALLS_BACK.contains(&method)) {
+    let result = match target {
         None => Err(RpcError::new(
             "denied",
             format!("{} may only reach the terminals here that started its own", m.name),
@@ -893,10 +895,15 @@ pub fn route(core: &Core, method: &str, params: &Value) -> Result<Option<(To, Va
             return Ok(None);
         };
         let to = named(core, &st, &prefix)?;
+        // The peer checks each call: its parents' calls back, or a reply grant (which adds keys).
         if let Some(To::Peer { name, .. }) = &to
-            && !CALLS_BACK.contains(&method)
+            && !crate::herdr_local::remote_reply::REPLY_CALLS.contains(&method)
         {
-            return Err(RpcError::new("denied", format!("{name} only takes send, read, get and wait from here"), ""));
+            return Err(RpcError::new(
+                "denied",
+                format!("{name} only takes send, keys, read, get and wait from here"),
+                "",
+            ));
         }
         params["terminal"] = local.into();
         to
