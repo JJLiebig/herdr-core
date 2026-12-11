@@ -893,10 +893,11 @@ pub fn route(core: &Core, method: &str, params: &Value) -> Result<Option<(To, Va
             return Ok(None);
         };
         let to = named(core, &st, &prefix)?;
+        // The peer checks each call: its parents' calls back, or a reply grant (which adds keys).
         if let Some(To::Peer { name, .. }) = &to
-            && !CALLS_BACK.contains(&method)
+            && !crate::herdr_local::remote_reply::REPLY_CALLS.contains(&method)
         {
-            return Err(RpcError::new("denied", format!("{name} only takes send, read, get and wait from here"), ""));
+            return Err(RpcError::new("denied", format!("{name} only takes send, keys, read, get and wait from here"), ""));
         }
         params["terminal"] = local.into();
         to

@@ -539,6 +539,11 @@ fn only_the_remote_terminal_messaged_can_reply_and_look() {
             assert!(looked.get("result").is_some(), "{method}: {looked}");
             denied(call_back(method, &other, ""));
         }
+        // It can answer a prompt there with keys too.
+        let keys = |caller: &str| rohan.connect().call(1, "terminal.keys", json!({"terminal": back, "caller": caller, "keys": ["x"]}));
+        let pressed = keys(&remote);
+        assert!(pressed.get("result").is_some(), "{pressed}");
+        denied(keys(&other));
         let response = call_back("terminal.send", &remote, "answer");
         touch(&s, "turn-done");
         let sent = sending.join().unwrap();
