@@ -96,6 +96,11 @@ pub(crate) async fn send(
     reply
 }
 
+/// What a remote terminal this one messaged may do back to it: reply, answer its prompts and
+/// look at its screen.
+pub(crate) const REPLY_CALLS: &[&str] =
+    &["terminal.send", "terminal.keys", "terminal.get", "terminal.read", "terminal.wait"];
+
 pub(crate) fn allows(t: &Terminal, machine: &str, caller: Option<&str>) -> bool {
     // The added core supplies the caller address over its trusted connection.
     let Some(id) = caller.and_then(parse_id).filter(|_| t.is_live()) else { return false };

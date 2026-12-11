@@ -613,8 +613,8 @@ async fn from_machine(core: Arc<Core>, m: Machine, line: Arc<Line>, message: Val
         let st = core.lock();
         let id = st.reg.resolve(crate::addr::local(t, &core.info.id, &core.info.name).ok()?).ok()?;
         let t = st.reg.terminals.get(&id)?;
-        (t.afar.contains(&m.id)
-            || method == "terminal.send"
+        (t.afar.contains(&m.id) && (method == "notes" || CALLS_BACK.contains(&method))
+            || crate::herdr_local::remote_reply::REPLY_CALLS.contains(&method)
                 && crate::herdr_local::remote_reply::allows(t, &m.id, params["caller"].as_str()))
         .then_some(id)
     });
@@ -625,7 +625,7 @@ async fn from_machine(core: Arc<Core>, m: Machine, line: Arc<Line>, message: Val
         }
         return;
     }
-    let result = match target.filter(|_| CALLS_BACK.contains(&method)) {
+    let result = match target {
         None => Err(RpcError::new(
             "denied",
             format!("{} may only reach the terminals here that started its own", m.name),

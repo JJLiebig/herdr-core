@@ -158,7 +158,9 @@ waiting while its line is alive.
 
 A terminal on an added machine can reply to a message from a local terminal,
 including during `hc send --wait`. Use `hc send` with the sender address in
-the `<hc>` tag. Reply access lasts until the local terminal ends.
+the `<hc>` tag. It can also `hc read`, `hc get`, `hc wait` and `hc keys` that
+sender, to see and answer its prompts. This access lasts until the local
+terminal ends.
 
 Reports arrive tagged, for example:
 
