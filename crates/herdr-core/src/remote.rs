@@ -614,7 +614,9 @@ async fn from_machine(core: Arc<Core>, m: Machine, line: Arc<Line>, message: Val
         let id = st.reg.resolve(crate::addr::local(t, &core.info.id, &core.info.name).ok()?).ok()?;
         let t = st.reg.terminals.get(&id)?;
         (t.afar.contains(&m.id) && (method == "notes" || CALLS_BACK.contains(&method))
+            // A reply grant covers the sender itself, not its children.
             || crate::herdr_local::remote_reply::REPLY_CALLS.contains(&method)
+                && params["children"].is_null()
                 && crate::herdr_local::remote_reply::allows(t, &m.id, params["caller"].as_str()))
         .then_some(id)
     });
