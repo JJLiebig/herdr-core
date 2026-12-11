@@ -897,7 +897,11 @@ pub fn route(core: &Core, method: &str, params: &Value) -> Result<Option<(To, Va
         if let Some(To::Peer { name, .. }) = &to
             && !crate::herdr_local::remote_reply::REPLY_CALLS.contains(&method)
         {
-            return Err(RpcError::new("denied", format!("{name} only takes send, keys, read, get and wait from here"), ""));
+            return Err(RpcError::new(
+                "denied",
+                format!("{name} only takes send, keys, read, get and wait from here"),
+                "",
+            ));
         }
         params["terminal"] = local.into();
         to
