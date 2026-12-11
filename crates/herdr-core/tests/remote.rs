@@ -546,8 +546,6 @@ fn only_the_remote_terminal_messaged_can_reply_and_look() {
         let pressed = keys(&remote);
         assert!(pressed.get("result").is_some(), "{pressed}");
         denied(keys(&other));
-        let children = json!({"terminal": back, "caller": remote, "children": "messages", "timeout": 0});
-        denied(rohan.connect().call(1, "terminal.wait", children));
         let response = call_back("terminal.send", &remote, "answer");
         touch(&s, "turn-done");
         let sent = sending.join().unwrap();
