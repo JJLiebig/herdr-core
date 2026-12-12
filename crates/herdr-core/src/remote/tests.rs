@@ -182,6 +182,53 @@ async fn automatic_input_survives_relays_but_not_a_capability_downgrade() {
 }
 
 #[tokio::test]
+async fn detaching_a_relay_drops_output_waiting_for_credit() {
+    let root = crate::test_tmp().join(format!("hc-relay-detach-{}", crate::platform::random_hex()));
+    let paths = Paths {
+        socket: root.join("core.sock"),
+        holder_socket: root.join("holder.sock"),
+        state: root.clone(),
+        config: root.join("config.toml"),
+    };
+    paths.create_dirs().unwrap();
+    let core = Core::start(paths, crate::api::CoreInfo { id: "here".into(), name: "here".into() }).unwrap();
+    let conn = Arc::new(Conn::default());
+    conn.with(|out| {
+        out.open(7);
+        out.set_relayed(7, true);
+        assert!(out.data(7, &vec![b'x'; wire::WINDOW + 1]));
+        while out.next_frame().is_some() {}
+        assert_eq!(out.queued(7), 1);
+    });
+    let (frames, mut rx) = mpsc::unbounded_channel();
+    let line = Line::new(frames, &json!({}));
+    lock(&line.streams).insert(17, Stream { sink: (conn.clone(), 7), remote_cols: None, size_control: false });
+    core.lock().relayed.insert(
+        (conn_key(&conn), 7),
+        Relayed {
+            line: line.clone(),
+            there: 17,
+            conn: conn.clone(),
+            machine: "away".into(),
+            terminal: "t1".into(),
+            params: json!({}),
+            active_at: std::time::Instant::now(),
+            size_pending: false,
+            automatic_input: false,
+        },
+    );
+
+    assert!(relay_in(&core, &conn, 7, wire::CLOSE, b""));
+    assert_eq!(rx.try_recv().unwrap(), wire::encode(17, wire::CLOSE, b""));
+    assert_eq!(conn.outbox().next_frame().unwrap(), wire::encode(7, wire::CLOSE, b""));
+    assert!(conn.outbox().next_frame().is_none());
+    assert!(!lock(&line.streams).contains_key(&17));
+    assert!(!core.lock().relayed.contains_key(&(conn_key(&conn), 7)));
+    drop(core);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
 async fn reattach_applies_missed_sizes_without_replaying_delivered_activity() {
     let root = crate::test_tmp().join(format!("hc-reattach-{}", crate::platform::random_hex()));
     let paths = Paths {
@@ -256,10 +303,11 @@ async fn reattach_applies_missed_sizes_without_replaying_delivered_activity() {
 
 #[tokio::test]
 async fn reconnect_rejects_downgrade_before_mapping_fallback_data() {
-    for stalled in [false, true] {
+    for (feature, stalled) in ["resize_notifications", "size_control"].into_iter().flat_map(|f| [(f, false), (f, true)])
+    {
         // The immediate relay is capable, but its deeper path has downgraded.
         let (frames, mut rx) = mpsc::unbounded_channel();
-        let line = Line::new(frames, &json!({"features": ["resize_notifications"]}));
+        let line = Line::new(frames, &json!({"features": [feature]}));
         let conn = Arc::new(Conn::default());
         conn.with(|out| {
             out.open(7);
@@ -275,17 +323,17 @@ async fn reconnect_rejects_downgrade_before_mapping_fallback_data() {
                 .call_into(
                     "relay",
                     "terminal.attach",
-                    json!({"observe": true, "resumed": true, "resize_notifications": true}),
-                    Some(((sink, 7), true)),
+                    json!({"observe": true, "resumed": true, (feature): true}),
+                    Some(((sink, 7), Some(feature))),
                     Duration::from_secs(1),
                 )
                 .await
         });
         let request = rx.recv().await.unwrap();
         let request: Value = serde_json::from_slice(&request[wire::HEADER..]).unwrap();
-        line.take_reply(json!({"id": request["id"], "result": {"channel": 9, "resize_notifications": false}}));
+        line.take_reply(json!({"id": request["id"], "result": {"channel": 9, (feature): false}}));
         // Model buffered DATA consumed before the awakened caller can run.
-        if let Some((sink, here)) = lock(&line.streams).get(&9) {
+        if let Some(Stream { sink: (sink, here), .. }) = lock(&line.streams).get(&9) {
             sink.with(|out| {
                 out.data(*here, b"unsupported fallback paint");
             });
@@ -532,10 +580,33 @@ fn absent_native_session_stays_canonical_across_events_and_reconnects() {
 
 #[test]
 fn the_line_lost_notice_shows_even_if_the_line_dropped_mid_sequence() {
-    let mut screen = ghostty_vt::Terminal::new(80, 24, 0);
-    screen.write(b"\x1b_Gm=1;AAAA");
-    screen.write(lost_notice("rohan").as_bytes());
-    assert!(screen.plain_text().contains("[line to rohan lost"));
+    let mut peer = ghostty_vt::Terminal::new(48, 3, 1 << 20);
+    peer.write(b"top-row\r\nsecond-row\r\nbottom-row");
+    let mut viewer = ghostty_vt::Terminal::new(48, 3, 1 << 20);
+    viewer.write(&peer.paint(0));
+    let before = viewer.plain_text();
+    viewer.write(b"\x1b_Gm=1;AAAA");
+    viewer.write(lost_notice("rohan", 48).as_bytes());
+    assert!(viewer.plain_text().contains("[line to rohan lost; reconnecting...]"));
+    viewer.write(&peer.paint(0));
+    let after = viewer.plain_text();
+    assert_eq!(after, before, "the notice must not add lines to scrollback");
+}
+
+#[test]
+fn the_line_lost_notice_fits_narrow_grids_without_changing_autowrap() {
+    for (cols, text) in [(11, "[line lost]"), (4, "lost"), (1, "!"), (0, "!")] {
+        for wrap in [true, false] {
+            let mut viewer = ghostty_vt::Terminal::new(cols.max(1), 2, 1 << 20);
+            viewer.write(if wrap { b"\x1b[?7h" } else { b"\x1b[?7l" });
+            assert_eq!(viewer.dec_mode(7), wrap);
+            viewer.write(b"x\r\ny");
+            viewer.write(lost_notice("rohan", u64::from(cols)).as_bytes());
+            assert_eq!(viewer.dec_mode(7), wrap);
+            assert_eq!(viewer.plain_text().trim_end(), format!("x\n{text}"), "width {cols}, autowrap {wrap}");
+            assert_eq!(viewer.paint(1), viewer.paint(0), "no scrollback at width {cols}, autowrap {wrap}");
+        }
+    }
 }
 
 #[test]

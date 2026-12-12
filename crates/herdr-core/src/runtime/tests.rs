@@ -41,6 +41,7 @@ async fn image_streams_share_one_timer_task_and_keep_the_latest_deadline() {
             AttachRequest {
                 observe: false,
                 resize_notifications: false,
+                size_control: false,
                 history: 0,
                 size: (80, 24),
                 display: Display::default(),
@@ -161,6 +162,7 @@ async fn handover_carries_held_replies_and_answers_including_final_holder_output
             AttachRequest {
                 observe: false,
                 resize_notifications: false,
+                size_control: false,
                 history: 0,
                 size: (80, 24),
                 display: Display::default(),
@@ -252,6 +254,7 @@ async fn keys_pressed_during_a_paste_follow_its_submit() {
             AttachRequest {
                 observe: false,
                 resize_notifications: false,
+                size_control: false,
                 history: 0,
                 size: (80, 24),
                 display: Display::default(),
@@ -1054,6 +1057,7 @@ fn adopting_a_holder_announces_a_status_its_tail_changed() {
     let events = status_events_on_crash_adoption(b"\x1b]7501;state=working\x1b\\\x1b]7501;state=idle\x1b\\");
     assert_eq!(events.len(), 1, "one status event for the final word, not one per replayed report: {events:?}");
     assert_eq!(events[0]["data"]["status"]["state"], "idle");
+    assert!(events[0]["data"]["status_ms"].is_u64(), "status events carry the machine timestamp");
 }
 
 #[test]

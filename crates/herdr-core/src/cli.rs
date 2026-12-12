@@ -501,6 +501,12 @@ fn run(cmd: Option<Cmd>, json: bool, asked: bool) -> Result<Option<Out>, RpcErro
             } else if let Some(state @ ("blocked" | "error")) = r["why"].as_str() {
                 human
                     .push_str(&format!("\n[hc] only its screen: it is {state}; history is not scrolled in this state"));
+            } else if r["why"] == "gap" {
+                human.push_str(
+                    "\n[hc] incomplete: it scrolled past blank rows (like a picture); rows there may be missing",
+                );
+            } else if r["why"] == "unaligned" {
+                human.push_str("\n[hc] incomplete: it lost its place scrolling up; older output is missing");
             } else if r["complete"] == false {
                 human.push_str("\n[hc] incomplete: older output may be missing");
             }

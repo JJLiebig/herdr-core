@@ -393,8 +393,11 @@ pub struct ReadResult {
     pub complete: bool,
     /// "screen", "history", or "stitched" (a full-screen app, read by scrolling it).
     pub how: String,
-    /// Why only the screen: "working", "blocked" or "error" (a full-screen app
-    /// is not scrolled in these states).
+    /// Why it is incomplete. Only the screen: "working", "blocked" or "error"
+    /// (a full-screen app is not scrolled in these states). Stitched: "gap" (it
+    /// scrolled past blank rows taller than the screen, like a picture; text on
+    /// both sides is there, rows in between may be missing) or "unaligned" (it
+    /// lost its place; what it read before that is there).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
 }
@@ -412,6 +415,10 @@ pub struct AttachParams {
     #[arg(skip)]
     #[serde(default)]
     pub resize_notifications: bool,
+    /// Understands ordered SIZE_CONTROL before paint and for live updates.
+    #[arg(skip)]
+    #[serde(default)]
+    pub size_control: bool,
     /// Scrollback lines to show first (main screen only).
     #[arg(long, default_value_t = 0)]
     #[serde(default)]
@@ -446,6 +453,8 @@ pub struct AttachResult {
     pub resize_notifications: bool,
     /// The entire attach path accepts AUTOMATIC_INPUT (kind 6). Absent means use DATA.
     pub automatic_input: bool,
+    /// The entire attach path supports ordered SIZE_CONTROL (kind 7).
+    pub size_control: bool,
 }
 
 #[derive(clap::Args, Serialize, Deserialize, JsonSchema, Default)]

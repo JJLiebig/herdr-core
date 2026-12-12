@@ -22,6 +22,7 @@ pub const FEATURES: &[&str] = &[
     "shell",
     "resize_notifications",
     "automatic_input",
+    "size_control",
     "restart_environment",
     "put_chunks",
 ];
@@ -388,7 +389,9 @@ async fn terminal_read(core: Ctx<'_>, p: ReadParams) -> Result<ReadResult, RpcEr
     if full_screen && p.lines > 0 {
         let lines = p.lines.min(FINISHED_LINES);
         let result = match core.stitch(id, lines).await {
-            Some((text, complete)) => ReadResult { text, complete, how: "stitched".into(), why: None },
+            Some((text, complete, why)) => {
+                ReadResult { text, complete, how: "stitched".into(), why: why.map(Into::into) }
+            }
             None => {
                 let st = core.lock();
                 let text = st.screens.get(&id).map(|s| crate::stitch::text(&s.screen_rows())).unwrap_or_default();
@@ -457,6 +460,7 @@ async fn terminal_attach(core: Ctx<'_>, p: AttachParams) -> Result<AttachResult,
     let req = crate::viewers::AttachRequest {
         observe: p.observe,
         resize_notifications: p.resize_notifications,
+        size_control: p.size_control,
         history: p.history,
         size: (p.cols, p.rows),
         display: p.display,
@@ -466,7 +470,8 @@ async fn terminal_attach(core: Ctx<'_>, p: AttachParams) -> Result<AttachResult,
     Ok(AttachResult {
         channel,
         terminal: Public(record(core, id)?),
-        resize_notifications: p.observe && p.resize_notifications,
+        resize_notifications: p.observe && p.resize_notifications && !p.size_control,
+        size_control: p.size_control,
         automatic_input: true,
     })
 }
@@ -512,15 +517,19 @@ async fn terminal_send(core: Ctx<'_>, p: SendParams) -> Result<SendResult, RpcEr
         core.lock().last_send.insert((caller.clone(), id), sent.turn);
     }
     let wait = if p.wait && sent.started == Some(false) {
-        Some(core.wait_result(id, false, "not_started", None))
+        Ok(Some(core.wait_result(id, false, "not_started", None)))
     } else if p.wait {
         let spec = WaitSpec { output: None, timeout, after_turn: Some(sent.turn) };
-        Some(watched(core, p.caller.clone(), id, spec).await)
+        tokio::select! {
+            biased;
+            () = crate::server::request_cancelled() => Err(crate::server::cancelled()),
+            result = watched(core, p.caller.clone(), id, spec) => Ok(Some(result)),
+        }
     } else {
-        None
+        Ok(None)
     };
     core.flush_observed().await?;
-    Ok(SendResult { status: sent.status, turn: sent.turn, started: sent.started, wait })
+    Ok(SendResult { status: sent.status, turn: sent.turn, started: sent.started, wait: wait? })
 }
 
 async fn machine_exec(core: Ctx<'_>, p: ExecParams) -> Result<ExecResult, RpcError> {

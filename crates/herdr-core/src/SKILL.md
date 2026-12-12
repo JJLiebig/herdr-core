@@ -88,6 +88,9 @@ current folder in `foreground.cwd`.
 full-screen app, then restore its view. While its status is `working`,
 `blocked` or `error`, history reads return only the screen immediately,
 marked incomplete with `why` set to that status; no scroll input is sent.
+A stitched read can also be incomplete: `why: gap` means it scrolled past
+blank rows taller than the screen (often a picture) and rows there may be
+missing; `why: unaligned` means it lost its place, and older output is missing.
 
 Keep doing useful work while children work. When you need their results:
 
@@ -105,11 +108,19 @@ and human interruption. Timeouts still check in.
 
 Never sleep or poll to wait for anything hc runs: `hc wait <t>` (it stops
 working or exits), `hc wait <t> --output X` (it prints X, e.g. a server is
-ready), `hc wait --children` (your helpers). Wait can return before all
-children finish:
+ready), `hc wait --children` (your helpers).
+
+Want every helper done? Use `--children all`, not `any` in a loop.
+One `hc wait` per tool call. No loops, no `seq`, no grepping its output to
+wait again in the same call. Messages to you arrive only after your tool call
+ends, so a loop hides every report until it finishes. When a wait returns,
+end the tool call, look at the result, then start a new wait if needed.
+
+Wait can return before all children finish:
 - `reason: message`: the message arrives as your next input, possibly late;
-  it is not output to fetch with `hc read`. Process it and wait again if needed.
-- `reason: timeout` (default 180 seconds): a check-in, not failure; wait again.
+  it is not output to fetch with `hc read`. End the tool call to receive it.
+- `reason: timeout` (default 180 seconds): a check-in, not failure; wait again
+  in a new tool call.
 - A child with a sent launch task counts as working until its turn advances
   past delivery, its root reports done, blocked, error after delivery, or it
   exits. Startup words and child records do not complete that task in either

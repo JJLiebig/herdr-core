@@ -151,11 +151,11 @@ mod tests {
         feed(&mut relay, &mut screen, &mut attached, b"");
         assert!(attached.dec_mode(1003), "a pending sequence must finish before the reset");
 
-        let (out, recovered) = relay.feed_to_ground(&mut screen, b"h");
+        let (out, recovered) = relay.feed_to_ground(&mut screen, b"h", [true, false]);
         attached.write(&out);
         let (at, paint) = recovered.unwrap();
         let mut repainted = Terminal::new(80, 24, 1 << 20);
-        repainted.write(&paint);
+        repainted.write(paint[0].as_deref().unwrap());
         repainted.write(&out[at..]);
         let mut reattached = Terminal::new(80, 24, 1 << 20);
         reattached.write(&screen.paint(0));
@@ -191,14 +191,14 @@ mod tests {
             relay.mouse_reset.pending = true;
 
             if recovering {
-                let (out, paint) = relay.feed_to_ground(&mut screen, b"\x1b");
+                let (out, paint) = relay.feed_to_ground(&mut screen, b"\x1b", [true, false]);
                 assert!(paint.is_none());
                 view.write(&out);
-                let (out, paint) = relay.feed_to_ground(&mut screen, b"[?1003h");
+                let (out, paint) = relay.feed_to_ground(&mut screen, b"[?1003h", [true, false]);
                 view.write(&out);
                 let (at, paint) = paint.unwrap();
                 let mut recovered = Terminal::new(80, 24, 1 << 20);
-                recovered.write(&paint);
+                recovered.write(paint[0].as_deref().unwrap());
                 recovered.write(&out[at..]);
                 assert!(recovered.dec_mode(1003) && !recovered.dec_mode(1006));
             } else {
