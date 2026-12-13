@@ -529,12 +529,12 @@ fn server_stop_typed_inside_a_terminal_still_stops_the_core() {
 }
 
 #[test]
-fn a_command_cut_off_by_a_restart_says_so() {
+fn an_output_wait_cut_off_by_a_restart_says_so() {
     let s = Session::new();
     let t = run(&s, &["sleep", "100"]);
     let waiting = {
         let mut cmd = s.cmd();
-        cmd.args(["wait", &t, "--timeout", "30"]);
+        cmd.args(["wait", &t, "--output", "ready", "--timeout", "30"]);
         std::thread::spawn(move || cmd.output().unwrap())
     };
     std::thread::sleep(Duration::from_millis(300));
