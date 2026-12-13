@@ -5,7 +5,10 @@ use std::time::Instant;
 pub(super) fn wait(paths: &Paths, mut p: WaitParams) -> Result<Value, RpcError> {
     // A name can change hands. Output matching depends on bytes seen by the old core.
     let target = p.terminal.as_deref().or(p.caller.as_deref());
-    if p.output.is_some() || target.and_then(crate::terminals::parse_id).is_none() {
+    // Only the parent has a saved record of which child updates it has seen.
+    let observing_news = matches!(p.children, Some(crate::api::Children::Any | crate::api::Children::Messages))
+        && target != p.caller.as_deref();
+    if observing_news || p.output.is_some() || target.and_then(crate::terminals::parse_id).is_none() {
         return call(paths, "terminal.wait", to(&p));
     }
     let mut stream = client::connect_or_start(paths)?;

@@ -394,28 +394,38 @@ fn a_parent_wait_reconnects_after_the_old_core_closes() {
     let s = Session::new();
     let parent = run(&s, &["cat"]);
     let child = run(&s, &["--parent", &parent, "cat"]);
+    let sibling = run(&s, &["--parent", &parent, "cat"]);
     // Hold the original request until the replacement has adopted both terminals.
     let path = s.root.join("waiting.sock");
     let listener = UnixListener::bind(&path).unwrap();
-    let wait = s
-        .cmd()
-        .env("HC_SOCKET", &path)
-        .env("HC_TERMINAL_ID", &parent)
-        .args(["wait", "--children", "all", "--timeout", "10"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let (first, _) = listener.accept().unwrap();
-    let mut request = String::new();
-    BufReader::new(&first).read_line(&mut request).unwrap();
-    assert_eq!(serde_json::from_str::<Value>(&request).unwrap()["method"], "terminal.wait");
+    let start = |cmd: &mut std::process::Command| {
+        let wait = cmd
+            .env("HC_SOCKET", &path)
+            .args(["--timeout", "10"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let (stream, _) = listener.accept().unwrap();
+        let mut request = String::new();
+        BufReader::new(&stream).read_line(&mut request).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&request).unwrap()["method"], "terminal.wait");
+        (wait, stream)
+    };
+    let (wait, first) = start(s.cmd().env("HC_TERMINAL_ID", &parent).args(["wait", "--children", "all"]));
+    let (observer, second) = start(s.cmd().args(["wait", &parent, "--children", "messages"]));
     s.json(&["server", "restart"]);
     s.json(&["keys", &child, "ctrl+d"]);
+    wait_finished(&s, &child);
     drop(listener);
     std::fs::remove_file(&path).unwrap();
     std::os::unix::fs::symlink(s.socket(), path).unwrap();
+    // Only the parent has durable news counters. A fresh observer would miss the exit.
+    drop(second);
+    let interrupted = observer.wait_with_output().unwrap();
+    assert_eq!(serde_json::from_slice::<Value>(&interrupted.stderr).unwrap()["error"]["kind"], "unavailable");
     drop(first);
+    s.json(&["keys", &sibling, "ctrl+d"]);
     let out = wait.wait_with_output().unwrap();
     assert!(out.status.success(), "{out:?}");
     let result: Value = serde_json::from_slice(&out.stdout).unwrap();
