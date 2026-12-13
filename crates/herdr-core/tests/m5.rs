@@ -188,9 +188,11 @@ fn a_send_that_did_not_start_work_is_never_reported_finished() {
         (w["ended"].as_bool(), w["reason"].as_str(), w["status"].as_str()),
         (Some(false), Some("not_started"), Some("idle"))
     );
-    // Only slow: a plain wait still follows that send's turn instead of trusting "idle".
-    let waiting = wait_bg(&s, &[&t]);
+    // The replacement must still follow the sent turn instead of trusting the old idle word.
+    s.json(&["server", "restart"]);
+    let pending = s.json(&["wait", &t, "--timeout", "0"]);
+    assert_eq!(pending["reason"], "timeout", "{pending}");
     touch(&s, "go");
-    let r = waiting.join().unwrap();
+    let r = s.json(&["wait", &t, "--timeout", "10"]);
     assert_eq!((r["ended"].as_bool(), r["status"].as_str(), r["turn"].as_u64()), (Some(true), Some("done"), Some(1)));
 }
