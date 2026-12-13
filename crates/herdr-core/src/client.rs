@@ -279,27 +279,34 @@ const CLOSED: &str = "the core closed the connection";
 /// A call the core cut off: if a core answers again soon it was a restart
 /// (an update, usually) and the command can simply run again.
 pub fn explain_closed(paths: &Paths, err: RpcError) -> RpcError {
+    match reconnect_closed(paths, err) {
+        Err(error) => error,
+        Ok(_) => RpcError::new(
+            "unavailable",
+            "the core restarted while this ran (an update?)",
+            "run the command again; terminals kept running",
+        ),
+    }
+}
+
+pub(crate) fn reconnect_closed(paths: &Paths, err: RpcError) -> Result<Stream, RpcError> {
     if err.message != CLOSED {
-        return err;
+        return Err(err);
     }
     // A loaded machine can take seconds to bring the new core up (seen on CI
     // at over 3 s); only a core that really stopped waits this out.
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(10) {
-        if connect_existing(paths).is_some() {
-            return RpcError::new(
-                "unavailable",
-                "the core restarted while this ran (an update?)",
-                "run the command again; terminals kept running",
-            );
+        if let Some(stream) = connect_existing(paths) {
+            return Ok(stream);
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    RpcError::new(
+    Err(RpcError::new(
         "unavailable",
         "the core stopped while this ran",
         "run the command again to start it; see core.log in the state directory if it keeps stopping",
-    )
+    ))
 }
 
 /// One plain-mode call. Returns the result, the core's error, or `unavailable`.

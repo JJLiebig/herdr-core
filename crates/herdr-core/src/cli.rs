@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use std::io::{IsTerminal, Read, Write};
 
 mod file;
+mod herdr_local;
 mod machine;
 mod output;
 mod run;
@@ -376,7 +377,7 @@ fn run(cmd: Option<Cmd>, json: bool, asked: bool) -> Result<Option<Out>, RpcErro
                 p.terminal = Some(target(p.terminal)?);
             }
             p.caller = Some(caller());
-            let r = call("terminal.wait", to(&p))?;
+            let r = herdr_local::wait(&paths, p)?;
             let human = describe_wait(&r);
             Out { json: r, human }
         }

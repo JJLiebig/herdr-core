@@ -116,6 +116,12 @@ wait again in the same call. Messages to you arrive only after your tool call
 ends, so a loop hides every report until it finishes. When a wait returns,
 end the tool call, look at the result, then start a new wait if needed.
 
+Local status waits by ID and waits on your own children resume after a Core
+update with the remaining timeout. Brief changes during restart can be missed.
+When watching another parent's children, only `--children all` resumes. Named
+targets, remote targets and `--output` waits can be interrupted. Check the
+terminal before repeating a send or run.
+
 Wait can return before all children finish:
 - `reason: message`: the message arrives as your next input, possibly late;
   it is not output to fetch with `hc read`. End the tool call to receive it.

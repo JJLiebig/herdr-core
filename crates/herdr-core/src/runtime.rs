@@ -24,6 +24,9 @@ use persistence::RegistryWriter;
 #[path = "runtime/herdr_local/registry_reads.rs"]
 mod registry_reads;
 
+#[path = "runtime/herdr_local/sent_turns.rs"]
+mod sent_turns;
+
 #[path = "runtime/herdr_local/terminal_scope.rs"]
 mod terminal_scope;
 
@@ -505,6 +508,7 @@ impl Core {
                 continue;
             }
             adopted.push(id);
+            st.restore_sent_turns(id, handover);
             if let Some(saved) = st.reg.drafts.remove(&id)
                 && handover
             {
@@ -1065,6 +1069,7 @@ impl Core {
                 .filter(|(id, _)| st.reg.terminals.get(*id).is_some_and(|t| t.is_live()))
                 .filter_map(|(id, gate)| Some((*id, gate.snapshot()?)))
                 .collect();
+            st.save_sent_turns();
             let State { screens, relays, .. } = &mut *st;
             for (id, screen) in screens.iter_mut() {
                 if let Some(relay) = relays.get_mut(id) {

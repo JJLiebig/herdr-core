@@ -246,6 +246,9 @@ pub struct Registry {
     pub drafts: BTreeMap<u32, crate::input::SavedGate>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub replies: BTreeMap<u32, Vec<u8>>,
+    /// During handover, keep each caller's sent turn with the terminal that received it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sent_turns: BTreeMap<u32, Vec<(String, u64)>>,
 }
 
 #[derive(Default)]
