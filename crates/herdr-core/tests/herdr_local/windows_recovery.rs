@@ -291,3 +291,39 @@ resume_commands = { probe = 'cmd /d /c "echo {session}>resume-result.txt & exit 
     s.json(&["send", &t, "echo usable>shell-result.txt"]);
     wait_until("shell accepts input after failed resume", || s.root.join("shell-result.txt").is_file());
 }
+
+#[test]
+fn a_windows_update_preserves_the_parent_and_its_worker() {
+    let s = Session::new();
+    let exe = installed(&s);
+    assert!(hc_at(&s, &exe, &["server", "start"]).status.success());
+    let t = s.bg(&["--keep", "cmd.exe", "/d", "/q"]);
+    let worker = s.file(
+        "worker.ps1",
+        r#"
+$e = [char]27
+[Console]::Write("$e]7501;state=working$e\")
+$line = [Console]::ReadLine()
+[Console]::WriteLine("received-$line")
+[Console]::Write("$e]7501;state=done$e\")
+[Console]::ReadLine()
+"#,
+    );
+    let child = s.bg(&["--parent", &t, "--no-notify", "powershell", "-NoProfile", "-File", &worker]);
+    wait_until("worker ready", || s.json(&["get", &child])["status"]["state"] == "working");
+    let pid = |id: &str| s.json(&["get", id])["pid"].as_u64().unwrap();
+    let before = (pid(&t), pid(&child));
+
+    let new = release(&s.root.join("new"), "new-build");
+    let update = hc_at(&s, &exe, &["update", "--from", new.to_str().unwrap()]);
+    assert!(update.status.success(), "{update:?}");
+    assert_eq!((pid(&t), pid(&child)), before);
+    assert_eq!(s.json(&["get", &child])["parent"], t);
+    s.json(&["send", &child, "hello"]);
+    let result = s.json(&["wait", &t, "--children", "all", "--timeout", "10"]);
+    assert_eq!(result["children"][0]["terminal"], child);
+    assert_eq!(result["children"][0]["status"], "done");
+    s.shows(&child, "received-hello");
+    s.json(&["kill", &t]);
+    wait_until("child ends with its parent", || s.json(&["get", &child])["state"] == "finished");
+}
