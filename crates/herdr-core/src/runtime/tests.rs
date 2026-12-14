@@ -964,7 +964,7 @@ fn remove_root(root: impl AsRef<std::path::Path>) {
 
 #[tokio::test]
 async fn message_wait_observes_saved_failures_and_recovered_losses() {
-    for state in ["blocked", "error", "lost"] {
+    for state in ["blocked", "error", "lost", "startup"] {
         let (core, root) = test_core();
         let parent = {
             let mut st = core.lock();
@@ -991,6 +991,10 @@ async fn message_wait_observes_saved_failures_and_recovered_losses() {
                 t.holder = Some("replacement".into());
                 t.reason = None;
                 t.signal = None;
+            } else if state == "startup" {
+                let mut screen = Screen::new(80, 24, 0);
+                screen.write(b"\x1b]7501;state=blocked:id=startup/trust\x07\x1b]7501;state=clear:id=startup/trust\x07");
+                core.report_status(&mut st, kid, &screen.take_status_reports());
             } else {
                 let mut saved = serde_json::to_value(&st.reg.terminals[&kid]).unwrap();
                 saved["news"] = json!(1);
@@ -1014,7 +1018,8 @@ async fn message_wait_observes_saved_failures_and_recovered_losses() {
         assert_eq!(r["reason"], "children", "{state}: {r}");
         assert_eq!(r["children"][0]["reason"], if state == "lost" { "exit" } else { "status" }, "{r}");
         if state != "lost" {
-            assert_eq!(r["children"][0]["status"], state, "{r}");
+            let expected = if state == "startup" { "blocked" } else { state };
+            assert_eq!(r["children"][0]["status"], expected, "{r}");
         }
         drop(core);
         remove_root(root);
