@@ -143,7 +143,8 @@ Messages between agents carry a sender tag by default. `send --raw` omits
 that tag, for slash commands or other exact input (including punctuation and
 Unicode). It still pastes and submits normally, waits for readiness, refuses
 blocked targets unless `--force`, and supports `--if` and `--wait` locally
-and across machines.
+and across machines. `send --if idle|working|done` checks the reported status
+after any draft wait, just before pasting. A mismatch sends nothing.
 
 `send --no-submit` pastes the same way (waits for a person to pause, holds
 their keys, refuses blocked targets unless `--force`, tags unless `--raw`,

@@ -228,6 +228,15 @@ fn send_refuses_a_blocked_program_and_checks_status_atomically() {
 }
 
 #[test]
+fn send_if_done_delivers_to_a_done_program() {
+    let s = session();
+    let t = run(&s, "stty -echo; r state=done; read -r l; echo got:$l; r state=working; read -r _");
+    wait_until("done", || status(&s, &t) == "done");
+    s.json(&["send", "--if", "done", &t, "reply"]);
+    shows(&s, &t, "got:reply");
+}
+
+#[test]
 fn agents_wait_for_a_person_to_pause() {
     let s = session();
     let t = s.json(&["run", "--bg", "sh", "-c", BYTES])["address"].as_str().unwrap().to_string();
