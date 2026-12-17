@@ -65,9 +65,10 @@ pub fn word<T: clap::ValueEnum>(v: &T) -> String {
 
 #[derive(Clone, Copy, PartialEq, Debug, clap::ValueEnum, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
-pub enum IdleOrWorking {
+pub enum SendStatus {
     Idle,
     Working,
+    Done,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, clap::ValueEnum, Serialize, Deserialize, JsonSchema)]
@@ -519,7 +520,7 @@ pub struct SendParams {
     /// Only type if the status is exactly this.
     #[arg(long = "if", value_name = "STATUS")]
     #[serde(rename = "if")]
-    pub only_if: Option<IdleOrWorking>,
+    pub only_if: Option<SendStatus>,
     /// Then wait for completion after this send's turn.
     #[arg(long)]
     #[serde(default)]

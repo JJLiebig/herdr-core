@@ -285,9 +285,7 @@ async fn keys_pressed_during_a_paste_follow_its_submit() {
     remove_root(&root);
 }
 
-#[tokio::test]
-async fn a_no_submit_send_pastes_without_pressing_a_submit_key() {
-    let (core, root) = test_core();
+fn input_target(core: &Core) -> (u32, mpsc::Receiver<Vec<u8>>) {
     let (writer, frames) = mpsc::channel();
     let (bye, _) = mpsc::channel();
     let id = {
@@ -299,6 +297,34 @@ async fn a_no_submit_send_pastes_without_pressing_a_submit_key() {
         st.holders.push(Link { writer, pid: 0, instance: "fake".into(), current: true, bye, bye_rx: None });
         id
     };
+    (id, frames)
+}
+
+#[tokio::test(start_paused = true)]
+async fn send_if_done_checks_again_after_a_draft() {
+    let (core, root) = test_core();
+    let (id, frames) = input_target(&core);
+    core.output(&mut core.lock(), id, "fake", b"\x1b]7501;state=done\x07");
+    assert_eq!(core.lock().reg.terminals[&id].status.as_ref().unwrap().state, "done");
+    core.lock().gates.entry(id).or_default().viewer(b"draft", true);
+    {
+        let call = crate::api::Call { core: &core, conn: None, plain: None };
+        let params = json!({"terminal": crate::terminals::address(id), "if": "done", "text": "reply"});
+        let mut send = pin!(crate::api::dispatch(&call, "terminal.send", params));
+        assert!(send.as_mut().poll(&mut Context::from_waker(Waker::noop())).is_pending());
+        core.output(&mut core.lock(), id, "fake", b"\x1b]7501;state=clear\x07");
+        core.lock().gates.get_mut(&id).unwrap().viewer(b"\x15", true);
+        assert_eq!(send.await.unwrap_err().kind, "status_mismatch");
+        assert!(frames.try_recv().is_err(), "nothing should reach the shell");
+    }
+    drop(core);
+    remove_root(&root);
+}
+
+#[tokio::test]
+async fn a_no_submit_send_pastes_without_pressing_a_submit_key() {
+    let (core, root) = test_core();
+    let (id, frames) = input_target(&core);
     // The draft comes from a child that owes this terminal a report.
     let kid = {
         let mut st = core.lock();

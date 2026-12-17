@@ -537,7 +537,7 @@ Options:
       --raw                Paste text without the sender tag on messages between agents
       --no-submit          Paste only: nothing is submitted, so a person can edit it and press Enter. Trailing line breaks are dropped. Not with `wait`
       --force              Type even if the program is blocked (it may answer its dialog)
-      --if <STATUS>        Only type if the status is exactly this [possible values: idle, working]
+      --if <STATUS>        Only type if the status is exactly this [possible values: idle, working, done]
       --wait               Then wait for completion after this send's turn
       --timeout <TIMEOUT>  With wait: seconds before it checks in (default: config, else 180)
   -h, --help               Print help
