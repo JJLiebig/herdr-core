@@ -8,6 +8,9 @@ pub(crate) use herdr_local::{mouse_root_is_shell, recovery_command, recovery_she
 mod session;
 pub use session::{LoginSession, holder_current};
 
+/// ConPTY requests Win32 key events with DEC mode 9001.
+pub(crate) const CONPTY: bool = cfg!(windows);
+
 #[cfg(unix)]
 mod unix;
 #[cfg(unix)]
