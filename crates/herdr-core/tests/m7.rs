@@ -533,3 +533,32 @@ fn a_template_can_submit_with_multiple_keys() {
         bytes.ends_with(&["78", "1b", "4f", "43", "0d"].map(String::from))
     });
 }
+
+#[test]
+fn a_template_does_not_paste_into_a_blocked_startup_dialog() {
+    let s = session();
+    let parent = run(
+        &s,
+        &[
+            "sh",
+            "-c",
+            r#"stty -echo; printf '\033]7501;state=idle\033\\'; while read -r l; do echo "parent-got:$l"; done"#,
+        ],
+    );
+    wait_until("parent idle", || s.json(&["get", &parent])["status"]["state"] == "idle");
+
+    template(
+        &s,
+        "codex-trust",
+        "---\ncommand: sh -c 'stty -echo; printf \"\\033]7501;state=blocked:app=codex:kind=permission:id=startup/trust\\033\\\\\"; read -r l; echo \"typed:$l\"; sleep 100'\n---\n",
+    );
+    let r = s.json(&["run", "--bg", "--parent", &parent, "codex-trust", "do work"]);
+    let t = r["address"].as_str().unwrap().to_string();
+    assert_eq!(r["first_message"]["sent"], false, "{r}");
+    assert!(r["first_message"]["reason"].as_str().unwrap_or("").contains("blocked (permission)"), "{r}");
+    assert!(!text(&s, &t).contains("typed:"), "pasted into dialog");
+
+    let kids = s.json(&["wait", &parent, "--children", "all", "--timeout", "5"]);
+    assert_eq!(kids["ended"], true, "{kids}");
+    assert_eq!(kids["children"][0]["status"], "blocked", "{kids}");
+}

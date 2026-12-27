@@ -23,7 +23,7 @@ fn parent_id(t: &Terminal) -> Option<u32> {
 }
 
 fn says(t: &Terminal, word: &str) -> bool {
-    t.is_live() && t.status.as_ref().is_some_and(|s| s.state == word)
+    t.is_live() && crate::status::state(t) == Some(word)
 }
 
 fn blocked(t: &Terminal) -> bool {
@@ -72,7 +72,7 @@ pub fn who(t: &Terminal) -> String {
 /// (`rohan/t7` from another machine). `last`: the last lines of a plain
 /// program that ended, shown before where to read more.
 fn note(t: &Terminal, address: &str, last: &[String]) -> String {
-    let status = t.status.as_ref();
+    let status = crate::status::active(t);
     let (what, look) = if blocked(t) {
         let kind = status.and_then(|s| s.kind.as_deref()).unwrap_or("waiting");
         (format!("is blocked ({kind})"), "See")
@@ -117,7 +117,7 @@ impl Core {
         let Some(t) = st.reg.terminals.get_mut(&id) else { return };
         t.news += 1;
         if stuck(t) {
-            t.failure_news = t.status.as_ref().map(|s| (t.news, Some(s.state.clone()), None));
+            t.failure_news = crate::status::state(t).map(|word| (t.news, Some(word.to_owned()), None));
         }
         if std::mem::take(&mut t.told_parent) && !stuck(t) && t.is_live() {
             t.seen = t.news; // a turn that ended after reporting to the parent

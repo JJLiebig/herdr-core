@@ -103,7 +103,7 @@ pub(super) fn as_is(t: &Terminal, ended: bool) -> WaitResult {
         terminal: t.address.clone(),
         ended,
         reason: reason.into(),
-        status: t.status.as_ref().map(|s| s.state.clone()),
+        status: crate::status::state(t).map(String::from),
         turn: t.turn,
         exit_code: t.exit_code,
         signal: t.signal,
@@ -271,7 +271,7 @@ pub(super) async fn wait_children(
                             && (mode != "messages"
                                 || !t.is_live()
                                 || t.program_lost()
-                                || t.status.as_ref().is_some_and(|s| matches!(s.state.as_str(), "blocked" | "error"))
+                                || matches!(crate::status::state(t), Some("blocked" | "error"))
                                 || t.unreported > seen_news(t)
                                 || t.failure_news.as_ref().is_some_and(|(news, _, _)| *news > seen_news(t)))
                     })
