@@ -127,10 +127,11 @@ Wait can return before all children finish:
   it is not output to fetch with `hc read`. End the tool call to receive it.
 - `reason: timeout` (default 180 seconds): a check-in, not failure; wait again
   in a new tool call.
-- A child with a sent launch task counts as working until its turn advances
-  past delivery, its root reports done, blocked, error after delivery, or it
-  exits. Startup words and child records do not complete that task in either
-  children mode. Without a launch task, startup idle still counts as stopped.
+- After a launch task is delivered, the child counts as working until its
+  turn advances, its root reports done, blocked or error, or it exits.
+  With no root status, a blocked child record also ends the wait for that
+  task. Startup idle and other child records leave it pending. Without a
+  launch task, startup idle counts as stopped.
   After a core crash, an unchanged final root word/turn cannot prove completion:
   a repeated done, or done followed by idle while core was absent, may leave
   the task pending until another root report or exit.
